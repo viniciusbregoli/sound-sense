@@ -1,34 +1,47 @@
-# SoundSense: IoT Interaction System for the Deaf
+# SoundSense
 
-## Introduction
-SoundSense is an innovative IoT solution designed to enable people with hearing impairments to interact with sound-emitting objects in their homes, such as doorbells, alarms, and other essential devices. This system uses a combination of smart technology and user-friendly interfaces to ensure seamless integration into daily life.
- 
+A Flutter prototype that makes a doorbell visible. When the app receives a ring from one ESP32, it displays **Campainha tocada** on the phone and asks a second ESP32 to turn on an LED.
+
+<p>
+  <img src="docs/home.png" width="300" alt="Minha casa home screen with the Campainha button and two sensor buttons">
+  <img src="docs/add.png" width="300" alt="Device discovery dialog with Bluetooth and Wi-fi options">
+</p>
+
+These Flutter widget captures show the initial screen and the **+** menu without hardware attached. The readings and device count in the orange panel are fixed examples.
 
 ## How it works
 
 ```mermaid
 flowchart LR
-    bell["Doorbell ESP32<br/>(Esp 1.cpp)"] -- "WebSocket /ws<br/>heartbeat every 1 s, campainha" --> app["SoundSense app<br/>(Flutter)"]
-    app -- "HTTP GET /led" --> led["Alert ESP32<br/>(Esp2.cpp)"]
+    bell["Doorbell ESP32"] -- "WebSocket /ws<br/>heartbeat every 1 s, campainha" --> app["SoundSense app<br/>(Flutter)"]
+    app -- "HTTP GET /led" --> led["Alert ESP32"]
     app -- "dialog: Campainha tocada" --> user(("User"))
     led -- "LED on GPIO 2" --> user
 ```
 
-The system has three parts on the same Wi-Fi network. The firmware for both boards lives in [soundsense-esp32](https://github.com/viniciusbregoli/soundsense-esp32).
+Connect the phone and both boards to the same Wi-Fi network.
 
-- **Doorbell board** (`Esp 1.cpp`): runs a WebSocket server at `/ws`, sends `heartbeat` every second and sends `campainha` when GPIO 2 reads high. In the current firmware GPIO 2 is set as an output and driven high at startup, so `campainha` goes out once, right after boot, and not on a button press.
-- **App** (this repo): tapping **Campainha** on the home screen connects to the doorbell's WebSocket. The button turns green while messages keep arriving and back to orange after 5 s without one. When `campainha` arrives, the app calls the alert board and shows a "Campainha tocada" dialog.
-- **Alert board** (`Esp2.cpp`): runs an HTTP server; `GET /led` turns on the LED on GPIO 2 so the ring is also visible in the room.
+1. The [doorbell](firmware/src/doorbell/main.cpp) sends `heartbeat` once a second over WebSocket at `/ws`.
+2. Tap **Campainha** in the [Flutter app](lib/devices.dart) to connect. The button turns green and returns to orange after five seconds without a message.
+3. On `campainha`, the phone requests `GET /led` on the [alert board](firmware/src/alert/main.cpp), then shows a dialog. The alert board turns on GPIO 2 and responds with `LED ligado`.
 
-The app also has a screen that scans for Bluetooth LE devices and shows a local notification when a subscribed characteristic changes. The temperature and humidity values on the home card and the Wi-Fi device list are placeholders.
+**Prototype limitation** · The doorbell drives GPIO 2 high at startup and sends the ring only once per boot. A phone that connects later can receive heartbeats and still miss the ring. There is no physical button handler yet.
 
-## Running the app
+The Bluetooth screen can scan for nearby devices and show a local notification when a subscribed characteristic changes. The Wi-Fi device list contains sample entries.
 
-The app is a Flutter project (package name `sada`).
+## Set up the boards
 
-```
+Follow the [firmware instructions](firmware/README.md) to build and flash each board separately. Copy the IP addresses from the serial monitors into [lib/devices.dart](lib/devices.dart) before starting Flutter.
+
+## Run the app
+
+From the repository root, run the Flutter commands below.
+
+```sh
 flutter pub get
 flutter run
 ```
 
-The board addresses are hard-coded in `lib/devices.dart`: point them at the IPs your two ESP32 boards get on your network before running.
+### Debug builds
+
+Flutter 3.24.5 reports competing `Expanded` widgets when rendering the home screen in a widget test. [MyApp](lib/main.dart) wraps `Devices` in `Expanded`, and [Devices](lib/devices.dart) returns another `Expanded`. The screens above rendered during that test. The hardware connection was outside its scope.
